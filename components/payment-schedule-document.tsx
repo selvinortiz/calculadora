@@ -181,6 +181,7 @@ export function PaymentScheduleDocument({
                       <th scope="col">Interés</th>
                       <th scope="col">Total</th>
                       <th scope="col">Capital pendiente</th>
+                      <th className={styles.paidColumn} scope="col">Pagado</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -192,6 +193,7 @@ export function PaymentScheduleDocument({
                         <td>{formatCurrency(row.interest)}</td>
                         <td>{formatCurrency(row.payment)}</td>
                         <td>{formatCurrency(row.remainingPrincipal)}</td>
+                        <td className={styles.paidColumn} />
                       </tr>
                     ))}
                   </tbody>
@@ -203,6 +205,7 @@ export function PaymentScheduleDocument({
                         <td>{formatCurrency(interestTotal)}</td>
                         <td>{formatCurrency(scheduledTotal)}</td>
                         <td>{formatCurrency(0)}</td>
+                        <td className={styles.paidColumn} />
                       </tr>
                     </tfoot>
                   )}
