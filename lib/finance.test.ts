@@ -252,6 +252,45 @@ describe("calculateSimpleInterestRecalculation", () => {
     expect(result.newMonthlyPayment).toBe(900);
   });
 
+  it("matches the plan the server registers, to the cent", () => {
+    for (const price of [50_000, 52_000, 123_456.78]) {
+      for (const annualRate of [0, 7, 12]) {
+        for (const months of [36, 60, 120]) {
+          const loan = calculateSimpleInterestQuote(price, annualRate, months);
+          const rows = calculatePaymentSchedule({ principal: loan.principal, interestTotal: loan.interestTotal, months, firstDueDate: "2026-01-31" });
+          for (const applyAfterPayment of [1, 6, 24]) {
+            const applied = rows[applyAfterPayment - 1];
+            const futureInterest = sum(rows.slice(applyAfterPayment).map((row) => row.interest));
+            const capitalPayment = 5_000.33;
+            const preview = calculateSimpleInterestRecalculation({
+              principal: price, annualRate, totalMonths: months, applyAfterPayment, capitalPayment,
+              currentCapital: applied.remainingPrincipal,
+              scheduledRegularPayment: applied.payment,
+              scheduledFutureInterest: futureInterest,
+            });
+            const registered = calculateSimpleInterestQuote(roundCurrency(applied.remainingPrincipal - capitalPayment), annualRate, months - applyAfterPayment);
+            expect(preview).toMatchObject({
+              newCapital: registered.principal,
+              newFutureInterest: registered.interestTotal,
+              newScheduledBalance: registered.total,
+              newMonthlyPayment: registered.monthly,
+              newFinalPayment: registered.finalPayment,
+              regularPayment: applied.payment,
+              paymentThisMonth: roundCurrency(applied.payment + capitalPayment),
+              originalFutureInterest: futureInterest,
+            });
+          }
+        }
+      }
+    }
+  });
+
+  it("previews the rounded-down installment and its final remainder", () => {
+    const result = calculateSimpleInterestRecalculation({ principal: 52_000, annualRate: 7, totalMonths: 120, applyAfterPayment: 1, capitalPayment: 5_000, currentCapital: 51_566.67 });
+    expect(result.newMonthlyPayment).toBe(662.95);
+    expect(result.newFinalPayment).toBe(663.6);
+  });
+
   it("rejects invalid payment positions and capital amounts", () => {
     const validInputs = {
       principal: 52_000,

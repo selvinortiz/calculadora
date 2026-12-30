@@ -174,6 +174,13 @@ export function CapitalPaymentWorkflow({
   const persistedInstallment = selectedLoan?.installments.find(
     (installment) => installment.paymentNumber === parsedPaymentNumber,
   );
+  const persistedFutureInterest = useMemo(() => {
+    if (!selectedLoan || !persistedInstallment) return undefined;
+    const futurePayments = selectedLoan.installments
+      .filter((installment) => installment.paymentNumber > persistedInstallment.paymentNumber)
+      .reduce((total, installment) => total + installment.payment, 0);
+    return roundCurrency(futurePayments - persistedInstallment.remainingPrincipal);
+  }, [persistedInstallment, selectedLoan]);
   const calculatedCurrentCapital = persistedInstallment?.remainingPrincipal
     ?? schedulePrincipal * ((scheduleMonths - effectivePaymentNumber) / scheduleMonths);
 
@@ -272,6 +279,8 @@ export function CapitalPaymentWorkflow({
       capitalPayment: parsedCapitalPayment,
       currentCapital:
         balanceSource === "statement" ? parsedStatementCapital : calculatedCurrentCapital,
+      scheduledRegularPayment: persistedInstallment?.payment,
+      scheduledFutureInterest: persistedFutureInterest,
     });
   }, [
     balanceSource,
@@ -283,6 +292,8 @@ export function CapitalPaymentWorkflow({
     schedulePrincipal,
     calculatedCurrentCapital,
     effectivePaymentNumber,
+    persistedFutureInterest,
+    persistedInstallment,
   ]);
 
   const recordErrors = useMemo(() => {
@@ -416,7 +427,7 @@ export function CapitalPaymentWorkflow({
         setPostMessage(`Abono ${responseBody.data.documentNumber} registrado.`);
         notifyDurableDirectoryChanged();
       }
-    } catch { setPostMessage("No fue posible registrar el abono."); }
+    } catch { setPostMessage("No pudimos confirmar el registro. Vuelve a presionar “Registrar abono a capital” sin salir de esta página; no se duplicará."); }
     finally { setPosting(false); }
   }
 
