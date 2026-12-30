@@ -1,7 +1,8 @@
 import type { NextRequest } from "next/server";
 import { NextResponse } from "next/server";
+import { isForAnotherOrganization, ORGANIZATION_CHANGED_MESSAGE } from "@/lib/active-organization";
 import { clearPortalSessionCache, getCurrentPortalSession } from "@/lib/current-portal-session";
-import { isSameOrigin } from "@/lib/mutation-response";
+import { isSameOrigin, PASSWORD_CHANGE_REQUIRED_MESSAGE } from "@/lib/mutation-response";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 export async function PATCH(request: NextRequest) {
@@ -9,6 +10,8 @@ export async function PATCH(request: NextRequest) {
 
   const session = await getCurrentPortalSession();
   if (!session) return jsonError("Inicia sesión nuevamente.", 401);
+  if (session.mustChangePassword) return jsonError(PASSWORD_CHANGE_REQUIRED_MESSAGE, 403);
+  if (isForAnotherOrganization(request, session)) return jsonError(ORGANIZATION_CHANGED_MESSAGE, 409);
 
   const supabase = await createSupabaseServerClient();
   if (!supabase) return jsonError("El servicio no está disponible.", 503);
@@ -43,8 +46,8 @@ export async function PATCH(request: NextRequest) {
   }
 
   const { data, error } = await supabase.rpc("update_my_profile", organizationName === null
-    ? { target_display_name: displayName }
-    : { target_display_name: displayName, target_organization_name: organizationName });
+    ? { target_display_name: displayName, target_organization_id: session.organizationId }
+    : { target_display_name: displayName, target_organization_id: session.organizationId, target_organization_name: organizationName });
 
   if (error) {
     if (error.code === "42501") return jsonError("No tienes permiso para guardar este cambio.", 403);

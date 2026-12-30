@@ -16,6 +16,7 @@ import {
   type PaymentAdjustmentRecordDetails,
 } from "./payment-adjustment-record";
 import styles from "./payment-adjustment-workflow.module.css";
+import { organizationRequestHeaders } from "@/lib/active-organization";
 import { printElement } from "../lib/print-preview";
 
 type Step = 1 | 2 | 3;
@@ -251,7 +252,7 @@ export function PaymentAdjustmentWorkflow({
     idempotencyKey.current ||= crypto.randomUUID();
     setPosting(true); setPostMessage("");
     try {
-      const response = await fetch("/api/transactions/payment-adjustments", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ idempotencyKey: idempotencyKey.current, loanId: selectedLoan.id, expectedLoanVersion: selectedLoan.version, paymentNumber: parsedPaymentNumber, paymentDate, nextPaymentDate, receivedPayment: parsedReceivedPayment, paymentReference: details.paymentReference, adjustedBy: resolvedAdjustedBy, notes: details.notes, replacesTransactionId: new URLSearchParams(window.location.search).get("reemplaza") || undefined }) });
+      const response = await fetch("/api/transactions/payment-adjustments", { method: "POST", headers: organizationRequestHeaders(), body: JSON.stringify({ idempotencyKey: idempotencyKey.current, loanId: selectedLoan.id, expectedLoanVersion: selectedLoan.version, paymentNumber: parsedPaymentNumber, paymentDate, nextPaymentDate, receivedPayment: parsedReceivedPayment, paymentReference: details.paymentReference, adjustedBy: resolvedAdjustedBy, notes: details.notes, replacesTransactionId: new URLSearchParams(window.location.search).get("reemplaza") || undefined }) });
       const responseBody = await response.json() as MutationResult<PostedTransaction>;
       if (!responseBody.ok) setPostMessage(responseBody.message);
       else {

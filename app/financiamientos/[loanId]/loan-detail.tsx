@@ -23,6 +23,7 @@ import type { OrganizationRole } from "@/lib/domain";
 import { PAYMENT_METHODS } from "../../../lib/payment-methods";
 import { printElement } from "../../../lib/print-preview";
 import { ModalDialog } from "../../../components/modal-dialog";
+import { organizationRequestHeaders } from "@/lib/active-organization";
 import styles from "./page.module.css";
 
 type Installment = { paymentNumber: number; dueDate: string; principal: number; interest: number; payment: number; remainingPrincipal: number };
@@ -88,7 +89,7 @@ export function LoanDetail({ loan, role }: { loan: Loan; role: OrganizationRole 
     if (!pendingVoid || !voidReason.trim()) return;
     setVoiding(true);
     try {
-      const response = await fetch(`/api/transactions/${pendingVoid.id}/void`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ reason: voidReason.trim() }) });
+      const response = await fetch(`/api/transactions/${pendingVoid.id}/void`, { method: "POST", headers: organizationRequestHeaders(), body: JSON.stringify({ reason: voidReason.trim() }) });
       const result = await response.json() as { message?: string };
       if (!response.ok) {
         setMessage(result.message || "No fue posible anular el registro.");
@@ -117,7 +118,7 @@ export function LoanDetail({ loan, role }: { loan: Loan; role: OrganizationRole 
     try {
       const response = await fetch(`/api/transactions/${editingTransaction.id}`, {
         method: "PATCH",
-        headers: { "Content-Type": "application/json" },
+        headers: organizationRequestHeaders(),
         body: JSON.stringify({ ...body, type: editingTransaction.type, expectedLoanVersion: loan.version }),
       });
       const result = await response.json() as { message?: string };

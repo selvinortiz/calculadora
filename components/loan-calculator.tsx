@@ -47,7 +47,7 @@ export function LoanCalculator({
   const [price, setPrice] = useState("65000");
   const [downPayment, setDownPayment] = useState("13000");
   const [annualRate, setAnnualRate] = useState("7");
-  const [termYears, setTermYears] = useState("5");
+  const [termMonths, setTermMonths] = useState("60");
 
   const inputs = useMemo(
     () => ({
@@ -58,13 +58,12 @@ export function LoanCalculator({
     [annualRate, downPayment, price],
   );
   const errors = useMemo(() => validateLoanInputs(inputs), [inputs]);
-  const parsedTermYears = parseInput(termYears);
-  const parsedTermMonths = parsedTermYears * 12;
+  const parsedTermMonths = parseInput(termMonths);
   const termError =
     !Number.isInteger(parsedTermMonths) ||
-    parsedTermMonths < 12 ||
+    parsedTermMonths < 2 ||
     parsedTermMonths > 360
-      ? "Ingresa un plazo entre 1 y 30 años, en meses completos."
+      ? "Ingresa un plazo entre 2 y 360 meses."
       : undefined;
   const isValid = Object.keys(errors).length === 0 && !termError;
   const principal = isValid
@@ -146,13 +145,14 @@ export function LoanCalculator({
             step="any"
           />
           <Field
-            id="term-years"
-            label="Plazo (años)"
-            value={termYears}
-            onChange={(event) => setTermYears(event.target.value)}
-            hint="De 1 a 30 años"
+            id="term-months"
+            label="Plazo (meses)"
+            value={termMonths}
+            onChange={(event) => setTermMonths(event.target.value)}
+            hint="De 2 a 360 meses"
             error={termError}
-            max={30}
+            min={2}
+            max={360}
             step="1"
           />
         </form>
@@ -220,8 +220,8 @@ export function LoanCalculator({
               <button
                 key={row.years}
                 type="button"
-                aria-pressed={parsedTermYears === row.years}
-                onClick={() => setTermYears(String(row.years))}
+                aria-pressed={parsedTermMonths === row.months}
+                onClick={() => setTermMonths(String(row.months))}
               >
                 <span>{row.years} {row.years === 1 ? "año" : "años"}</span>
                 <strong>{formatCurrency(row.monthly)}</strong>
@@ -242,6 +242,7 @@ function Field({
   id,
   label,
   max,
+  min = 0,
   onChange,
   step = "0.01",
   value,
@@ -251,6 +252,7 @@ function Field({
   id: string;
   label: string;
   max: number;
+  min?: number;
   onChange: (event: ChangeEvent<HTMLInputElement>) => void;
   step?: string;
   value: string;
@@ -266,7 +268,7 @@ function Field({
         className={error ? styles.invalid : undefined}
         type="number"
         inputMode="decimal"
-        min={0}
+        min={min}
         max={max}
         step={step}
         value={value}

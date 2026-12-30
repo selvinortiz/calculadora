@@ -222,6 +222,12 @@
   text-align: left;
 }
 
+.table .paidColumn {
+  width: 22%;
+  text-align: left;
+  border-left: 1px solid var(--border-strong);
+}
+
 .table thead th {
   position: sticky;
   z-index: 1;
@@ -408,7 +414,7 @@
 
   .table th,
   .table td {
-    padding: 2.75pt 3.5pt;
+    padding: 3.5pt;
   }
 
   .notice {

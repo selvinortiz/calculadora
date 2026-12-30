@@ -30,6 +30,7 @@ import { notifyDurableDirectoryChanged, useDurableDirectory } from "@/lib/use-du
 import type { DirectoryLoan, MutationResult, PostedTransaction } from "@/lib/domain";
 import { PAYMENT_METHODS } from "@/lib/payment-methods";
 import { printElement } from "../lib/print-preview";
+import { organizationRequestHeaders } from "@/lib/active-organization";
 import styles from "./capital-payment-workflow.module.css";
 
 type Step = 1 | 2 | 3 | 4;
@@ -174,6 +175,13 @@ export function CapitalPaymentWorkflow({
   const persistedInstallment = selectedLoan?.installments.find(
     (installment) => installment.paymentNumber === parsedPaymentNumber,
   );
+  const persistedFutureInterest = useMemo(() => {
+    if (!selectedLoan || !persistedInstallment) return undefined;
+    const futurePayments = selectedLoan.installments
+      .filter((installment) => installment.paymentNumber > persistedInstallment.paymentNumber)
+      .reduce((total, installment) => total + installment.payment, 0);
+    return roundCurrency(futurePayments - persistedInstallment.remainingPrincipal);
+  }, [persistedInstallment, selectedLoan]);
   const calculatedCurrentCapital = persistedInstallment?.remainingPrincipal
     ?? schedulePrincipal * ((scheduleMonths - effectivePaymentNumber) / scheduleMonths);
 
@@ -272,6 +280,8 @@ export function CapitalPaymentWorkflow({
       capitalPayment: parsedCapitalPayment,
       currentCapital:
         balanceSource === "statement" ? parsedStatementCapital : calculatedCurrentCapital,
+      scheduledRegularPayment: persistedInstallment?.payment,
+      scheduledFutureInterest: persistedFutureInterest,
     });
   }, [
     balanceSource,
@@ -283,6 +293,8 @@ export function CapitalPaymentWorkflow({
     schedulePrincipal,
     calculatedCurrentCapital,
     effectivePaymentNumber,
+    persistedFutureInterest,
+    persistedInstallment,
   ]);
 
   const recordErrors = useMemo(() => {
@@ -405,7 +417,7 @@ export function CapitalPaymentWorkflow({
     setPosting(true); setPostMessage("");
     try {
       const response = await fetch("/api/transactions/capital-payments", {
-        method: "POST", headers: { "Content-Type": "application/json" },
+        method: "POST", headers: organizationRequestHeaders(),
         body: JSON.stringify({ idempotencyKey: idempotencyKey.current, loanId: selectedLoan.id, expectedLoanVersion: selectedLoan.version, transactionMode, paymentNumber: parsedPaymentNumber, capitalPayment: parsedCapitalPayment, lastPaymentDate: lastPaymentDate || null, transactionDate, nextPaymentDate, balanceSource, statementCapital: balanceSource === "statement" ? parsedStatementCapital : null, paymentMethod: recordDetails.paymentMethod, paymentReference: recordDetails.paymentReference, receivedBy, notes: recordDetails.notes, replacesTransactionId: new URLSearchParams(window.location.search).get("reemplaza") || undefined }),
       });
       const responseBody = await response.json() as MutationResult<PostedTransaction>;
@@ -416,7 +428,7 @@ export function CapitalPaymentWorkflow({
         setPostMessage(`Abono ${responseBody.data.documentNumber} registrado.`);
         notifyDurableDirectoryChanged();
       }
-    } catch { setPostMessage("No fue posible registrar el abono."); }
+    } catch { setPostMessage("No pudimos confirmar el registro. Vuelve a presionar “Registrar abono a capital” sin salir de esta página; no se duplicará."); }
     finally { setPosting(false); }
   }
 

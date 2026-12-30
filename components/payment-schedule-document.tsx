@@ -93,7 +93,8 @@ export function PaymentScheduleDocument({
                 <p className={styles.notice}>
                   {isUpdated
                     ? `Este plan reemplaza únicamente las cuotas futuras a partir de la cuota ${firstRow?.paymentNumber ?? "—"}. Los pagos anteriores permanecen sin cambios.`
-                    : "Las fechas indicadas son las fechas de vencimiento de cada cuota. Este documento no acredita pagos recibidos."}
+                    : "Las fechas indicadas son las fechas de vencimiento de cada cuota."}
+                  {" "}La columna “Pagado” es para control interno y no sustituye un recibo de pago.
                 </p>
 
                 <section className={styles.identityGrid} aria-label="Datos del préstamo">
@@ -181,6 +182,7 @@ export function PaymentScheduleDocument({
                       <th scope="col">Interés</th>
                       <th scope="col">Total</th>
                       <th scope="col">Capital pendiente</th>
+                      <th className={styles.paidColumn} scope="col">Pagado</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -192,6 +194,7 @@ export function PaymentScheduleDocument({
                         <td>{formatCurrency(row.interest)}</td>
                         <td>{formatCurrency(row.payment)}</td>
                         <td>{formatCurrency(row.remainingPrincipal)}</td>
+                        <td className={styles.paidColumn} />
                       </tr>
                     ))}
                   </tbody>
@@ -203,6 +206,7 @@ export function PaymentScheduleDocument({
                         <td>{formatCurrency(interestTotal)}</td>
                         <td>{formatCurrency(scheduledTotal)}</td>
                         <td>{formatCurrency(0)}</td>
+                        <td className={styles.paidColumn} />
                       </tr>
                     </tfoot>
                   )}

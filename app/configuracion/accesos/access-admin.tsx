@@ -16,6 +16,7 @@ import {
 } from "@heroicons/react/24/outline";
 import { ModalDialog } from "@/components/modal-dialog";
 import resourceStyles from "@/components/resource-pages.module.css";
+import { organizationRequestHeaders } from "@/lib/active-organization";
 import styles from "./page.module.css";
 
 type Operator = {
@@ -48,7 +49,7 @@ export function AccessAdmin() {
     if (showLoading) setLoading(true);
     setLoadError("");
     try {
-      const response = await fetch("/api/admin/operators", { cache: "no-store" });
+      const response = await fetch("/api/admin/operators", { cache: "no-store", headers: organizationRequestHeaders() });
       const result = await response.json() as { operators?: Operator[]; message?: string };
       if (!response.ok) setLoadError(result.message || "No fue posible cargar los accesos.");
       else setOperators(result.operators || []);
@@ -93,7 +94,7 @@ export function AccessAdmin() {
     try {
       const response = await fetch("/api/admin/operators", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: organizationRequestHeaders(),
         body: JSON.stringify({ displayName, email }),
       });
       const result = await response.json() as { message?: string; temporaryPassword?: string };
@@ -119,7 +120,7 @@ export function AccessAdmin() {
     try {
       const response = await fetch(`/api/admin/operators/${userId}`, {
         method: "PATCH",
-        headers: { "Content-Type": "application/json" },
+        headers: organizationRequestHeaders(),
         body: JSON.stringify({ action }),
       });
       const result = await response.json() as { message?: string; temporaryPassword?: string };
@@ -155,7 +156,7 @@ export function AccessAdmin() {
     try {
       const response = await fetch(`/api/admin/operators/${emailTarget.userId}`, {
         method: "PATCH",
-        headers: { "Content-Type": "application/json" },
+        headers: organizationRequestHeaders(),
         body: JSON.stringify({ action: "update_email", email: emailDraft }),
       });
       const result = await response.json() as { email?: string; message?: string };

@@ -17,6 +17,7 @@ import {
   UsersIcon,
   XMarkIcon,
 } from "@heroicons/react/24/outline";
+import { OrganizationSwitcher, type SwitcherOrganization } from "./organization-switcher";
 import styles from "./app-header.module.css";
 import type { OrganizationRole } from "@/lib/domain";
 
@@ -45,11 +46,13 @@ const LEGACY_WIDTH_STORAGE_KEY = "creditos-sidebar-width";
 const COLLAPSED_STORAGE_KEY = "creditos-sidebar-collapsed";
 
 export function AppHeader({
-  operatorCompany,
+  organizationId,
+  organizations,
   operatorName,
   role,
 }: {
-  operatorCompany: string;
+  organizationId: string;
+  organizations: SwitcherOrganization[];
   operatorName: string;
   role: OrganizationRole;
 }) {
@@ -191,6 +194,7 @@ export function AppHeader({
           {mobileMenuOpen ? <XMarkIcon aria-hidden="true" /> : <Bars3Icon aria-hidden="true" />}
           <span>Menú</span>
         </button>
+        <OrganizationSwitcher activeId={organizationId} canCreate={role === "owner"} collapsed={collapsed} organizations={organizations} />
         <nav className={styles.mobilePrimaryNav} aria-label="Navegación principal móvil">
           {NAVIGATION.map((item) => {
             const isCurrent = item.href === "/" ? pathname === "/" : pathname === item.href || pathname.startsWith(`${item.href}/`);
@@ -260,7 +264,6 @@ export function AppHeader({
             <span className={styles.profileCopy}>
               <small>{role === "owner" ? "Propietario" : "Operador"}</small>
               <strong>{operatorName}</strong>
-              <span>{operatorCompany}</span>
             </span>
             <ChevronRightIcon className={styles.profileChevron} aria-hidden="true" />
           </Link>

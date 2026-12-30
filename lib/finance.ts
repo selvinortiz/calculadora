@@ -39,6 +39,10 @@ export type SimpleInterestRecalculationInputs = {
   applyAfterPayment: number;
   capitalPayment: number;
   currentCapital?: number;
+  /** Registered installment amount, when the schedule is already persisted. */
+  scheduledRegularPayment?: number;
+  /** Interest left in the registered installments after `applyAfterPayment`. */
+  scheduledFutureInterest?: number;
 };
 
 export type SimpleInterestRecalculation = {
@@ -290,6 +294,8 @@ export function calculatePaymentCreditAdjustment({
  * Recalculates a flat/simple-interest agreement after a regular installment and
  * an additional capital payment. The remaining interest is calculated from the
  * new capital, the original annual rate, and the time left in the agreement.
+ * The new plan comes from `calculateSimpleInterestQuote`, the same function the
+ * server posts with, so previews and registered documents match to the cent.
  */
 export function calculateSimpleInterestRecalculation({
   principal,
@@ -298,6 +304,8 @@ export function calculateSimpleInterestRecalculation({
   applyAfterPayment,
   capitalPayment,
   currentCapital,
+  scheduledRegularPayment,
+  scheduledFutureInterest,
 }: SimpleInterestRecalculationInputs): SimpleInterestRecalculation {
   assertCalculationInputs(principal, annualRate, totalMonths);
 
@@ -344,33 +352,39 @@ export function calculateSimpleInterestRecalculation({
 
   const exactNewCapital = Decimal.max(0, exactCurrentCapital.minus(capitalPayment));
   const remainingYearFraction = new Decimal(remainingMonths).div(12);
-  const originalFutureInterest = originalInterest.mul(new Decimal(remainingMonths).div(totalMonths));
+  const originalFutureInterest = scheduledFutureInterest === undefined
+    ? originalInterest.mul(new Decimal(remainingMonths).div(totalMonths))
+    : new Decimal(scheduledFutureInterest);
+  const regularPayment = scheduledRegularPayment === undefined
+    ? exactRegularPayment
+    : new Decimal(scheduledRegularPayment);
   const recalculatedInterestBeforeCapitalPayment = exactCurrentCapital.mul(annualRateDecimal).mul(remainingYearFraction);
   const newFutureInterest = exactNewCapital.mul(annualRateDecimal).mul(remainingYearFraction);
   const originalScheduledBalance = exactCurrentCapital.add(originalFutureInterest);
-  const newScheduledBalance = exactNewCapital.add(newFutureInterest);
-  const roundedNewScheduledBalance = roundDecimalCurrency(newScheduledBalance);
-  const newMonthlyPayment = roundDecimalCurrency(newScheduledBalance.div(remainingMonths));
-  const newFinalPayment = roundDecimalCurrency(new Decimal(roundedNewScheduledBalance).minus(new Decimal(newMonthlyPayment).mul(remainingMonths - 1)));
+  const newPlan = calculateSimpleInterestQuote(
+    exactNewCapital.toNumber(),
+    annualRate,
+    remainingMonths,
+  );
 
   return {
     applyAfterPayment,
     remainingMonths,
-    regularPayment: roundDecimalCurrency(exactRegularPayment),
-    paymentThisMonth: roundDecimalCurrency(exactRegularPayment.add(capitalPayment)),
+    regularPayment: roundDecimalCurrency(regularPayment),
+    paymentThisMonth: roundDecimalCurrency(regularPayment.add(capitalPayment)),
     principalAppliedByRegularPayment: roundDecimalCurrency(principalPerPayment),
     interestAppliedByRegularPayment: roundDecimalCurrency(interestPerPayment),
     currentCapital: roundDecimalCurrency(exactCurrentCapital),
-    newCapital: roundDecimalCurrency(exactNewCapital),
+    newCapital: newPlan.principal,
     originalFutureInterest: roundDecimalCurrency(originalFutureInterest),
     interestAdjustmentFromRecalculation: roundDecimalCurrency(originalFutureInterest.minus(recalculatedInterestBeforeCapitalPayment)),
     interestReductionFromCapitalPayment: roundDecimalCurrency(recalculatedInterestBeforeCapitalPayment.minus(newFutureInterest)),
-    newFutureInterest: roundDecimalCurrency(newFutureInterest),
+    newFutureInterest: newPlan.interestTotal,
     originalScheduledBalance: roundDecimalCurrency(originalScheduledBalance),
-    newScheduledBalance: roundedNewScheduledBalance,
-    totalInterestReduction: roundDecimalCurrency(originalFutureInterest.minus(newFutureInterest)),
-    newMonthlyPayment,
-    newFinalPayment,
+    newScheduledBalance: newPlan.total,
+    totalInterestReduction: roundDecimalCurrency(originalFutureInterest.minus(newPlan.interestTotal)),
+    newMonthlyPayment: newPlan.monthly,
+    newFinalPayment: newPlan.finalPayment,
   };
 }
 

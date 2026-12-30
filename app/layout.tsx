@@ -125,14 +125,15 @@ export default async function RootLayout({
   }
 
   return (
-    <html lang="es-GT">
+    <html lang="es-GT" data-organization-id={session?.organizationId}>
       <body className={geist.variable}>
         <a className="skipLink" href="#main-content">Saltar al contenido</a>
         <NavigationFeedback />
         <div className={`appShell${session ? "" : " authShell"}`}>
           {session && (
             <AppHeader
-              operatorCompany={session.company}
+              organizationId={session.organizationId}
+              organizations={session.organizations.map(({ id, name }) => ({ id, name }))}
               operatorName={session.name}
               role={session.role}
             />

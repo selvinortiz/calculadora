@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { notifyDurableDirectoryChanged } from "@/lib/use-durable-directory";
 import { ModalDialog } from "./modal-dialog";
+import { organizationRequestHeaders } from "@/lib/active-organization";
 import styles from "./resource-pages.module.css";
 
 type CustomerFields = { name: string; phone: string; email: string };
@@ -24,7 +25,7 @@ export function CustomerForm({ customerId, initial }: { customerId?: string; ini
     try {
       const response = await fetch(customerId ? `/api/customers/${customerId}` : "/api/customers", {
         method: customerId ? "PATCH" : "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: organizationRequestHeaders(),
         body: JSON.stringify(fields),
       });
       const result = await response.json() as { id?: string; message?: string };
@@ -49,7 +50,7 @@ export function CustomerForm({ customerId, initial }: { customerId?: string; ini
     try {
       const response = await fetch(`/api/customers/${customerId}`, {
         method: "PATCH",
-        headers: { "Content-Type": "application/json" },
+        headers: organizationRequestHeaders(),
         body: JSON.stringify({ archive: true }),
       });
       const result = await response.json() as { message?: string };

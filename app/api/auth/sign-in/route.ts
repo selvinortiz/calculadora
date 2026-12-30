@@ -33,6 +33,7 @@ export async function POST(request: NextRequest) {
     .select("active")
     .eq("user_id", data.user.id)
     .eq("active", true)
+    .limit(1)
     .maybeSingle();
   if (!membership) {
     await supabase.auth.signOut();

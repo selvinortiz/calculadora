@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { organizationRequestHeaders } from "./active-organization";
 import type { DurableDirectory } from "./domain";
 
 const EMPTY: DurableDirectory = { organization: null, role: null, customers: [], loans: [] };
@@ -16,7 +17,7 @@ export function useDurableDirectory() {
   const [isReady, setIsReady] = useState(false);
   const reload = useCallback(async () => {
     try {
-      const response = await fetch("/api/directory", { cache: "no-store" });
+      const response = await fetch("/api/directory", { cache: "no-store", headers: organizationRequestHeaders() });
       const result = await response.json() as DurableDirectory & { message?: string };
       if (!response.ok) throw new Error(result.message || "No fue posible cargar los datos.");
       setData(result); setError("");

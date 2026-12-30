@@ -3,8 +3,9 @@ import { NextResponse } from "next/server";
 import Decimal from "decimal.js";
 import { calculatePaymentSchedule, calculateSimpleInterestQuote } from "@/lib/finance";
 import { CALCULATION_VERSION, DOCUMENT_SNAPSHOT_VERSION, centsToMoney, moneyToCents, persistSchedule, type MutationResult, type PostCapitalPaymentCommand, type PostedTransaction } from "@/lib/domain";
+import { isForAnotherOrganization, ORGANIZATION_CHANGED_MESSAGE } from "@/lib/active-organization";
 import { getCurrentPortalSession } from "@/lib/current-portal-session";
-import { isIsoDate, isRecord, isSameOrigin, isUuid, mapDatabaseMutationError, mutationError } from "@/lib/mutation-response";
+import { isIsoDate, isRecord, isSameOrigin, isUuid, mapDatabaseMutationError, mutationError, PASSWORD_CHANGE_REQUIRED_MESSAGE } from "@/lib/mutation-response";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
@@ -15,6 +16,8 @@ export async function POST(request: NextRequest) {
   const admin = createSupabaseAdminClient();
   if (!supabase || !admin) return mutationError("unavailable", "El servicio no está disponible.");
   if (!session) return mutationError("unauthorized", "Inicia sesión nuevamente.");
+  if (session.mustChangePassword) return mutationError("forbidden", PASSWORD_CHANGE_REQUIRED_MESSAGE);
+  if (isForAnotherOrganization(request, session)) return mutationError("conflict", ORGANIZATION_CHANGED_MESSAGE);
   let body: unknown;
   try { body = await request.json(); } catch { return mutationError("validation", "Datos inválidos."); }
   if (!isRecord(body) || !isUuid(body.idempotencyKey) || !isUuid(body.loanId)) return mutationError("validation", "Selecciona un financiamiento registrado.");
@@ -27,7 +30,26 @@ export async function POST(request: NextRequest) {
 
   const { data: loan } = await supabase.from("loans").select("id,customer_id,account_reference,annual_rate,version,current_schedule_version_id,customers!loans_customer_id_fkey(name)").eq("id", body.loanId).eq("organization_id", session.organizationId).eq("status", "active").maybeSingle();
   if (!loan || !loan.current_schedule_version_id) return mutationError("validation", "El financiamiento ya no está activo.");
-  if (loan.version !== expectedLoanVersion) return mutationError("conflict", "El financiamiento cambió en otra sesión. Recarga e intenta de nuevo.");
+  if (loan.version !== expectedLoanVersion) {
+    // Posting bumps the loan version, so a retry whose first response was lost
+    // arrives here with the old version even though its payment was registered.
+    const replay = await findRegisteredPayment(supabase, session.organizationId, body.idempotencyKey);
+    if (replay === "unavailable") return mutationError("unavailable", "No fue posible comprobar el registro. Intenta de nuevo.");
+    if (!replay || replay.loanId !== loan.id) return mutationError("conflict", "El financiamiento cambió en otra sesión. Recarga e intenta de nuevo.");
+    const sameRequest = replay.paymentNumber === paymentNumber
+      && replay.capitalPaymentCents === moneyToCents(capitalPayment)
+      && replay.transactionDate === body.transactionDate
+      && replay.nextPaymentDate === body.nextPaymentDate
+      && replay.lastPaymentDate === body.lastPaymentDate
+      && replay.transactionMode === transactionMode
+      && replay.balanceSource === balanceSource
+      && (balanceSource !== "statement" || replay.currentCapitalCents === toCentsOrNull(body.statementCapital));
+    if (!sameRequest) return mutationError("conflict", `El abono ${replay.documentNumber} ya se registró con otros datos. Revisa el financiamiento antes de continuar.`);
+    return NextResponse.json<MutationResult<PostedTransaction>>({ ok: true, data: {
+      transactionId: replay.transactionId, loanId: loan.id, documentNumber: replay.documentNumber,
+      loanVersion: loan.version, scheduleVersionId: replay.scheduleVersionId, idempotentReplay: true,
+    } }, { headers: { "Cache-Control": "no-store" } });
+  }
   const replacesTransactionId = await validateReplacement(supabase, body.replacesTransactionId, session.organizationId, loan.id);
   if (replacesTransactionId === false) return mutationError("validation", "El registro reemplazado debe ser un abono anulado de este financiamiento.");
   const { data: schedule } = await supabase.from("schedule_versions").select("id,principal_cents,remaining_months,regular_payment_cents,first_payment_number").eq("id", loan.current_schedule_version_id).eq("status", "active").maybeSingle();
@@ -68,6 +90,23 @@ export async function POST(request: NextRequest) {
 function text(value: unknown, max: number) { const result = typeof value === "string" ? value.trim() : ""; if (result.length > max) throw new RangeError("text_too_long"); return result; }
 function validText(value: unknown, max: number) { return typeof value !== "string" || value.trim().length <= max; }
 function requiredText(value: unknown, max: number) { const result = text(value, max); return result || null; }
+function toCentsOrNull(value: unknown) { try { return moneyToCents(Number(value)); } catch { return null; } }
+async function findRegisteredPayment(supabase: NonNullable<Awaited<ReturnType<typeof createSupabaseServerClient>>>, organizationId: string, idempotencyKey: string) {
+  const { data: transaction, error } = await supabase.from("transactions").select("id,loan_id,document_number,effective_date").eq("organization_id", organizationId).eq("idempotency_key", idempotencyKey).eq("type", "capital_payment").eq("status", "posted").maybeSingle();
+  if (error) return "unavailable" as const;
+  if (!transaction) return null;
+  const [detailsResult, scheduleResult] = await Promise.all([
+    supabase.from("capital_payment_details").select("transaction_mode,payment_number,last_payment_date,next_payment_date,balance_source,capital_payment_cents,current_capital_cents").eq("transaction_id", transaction.id).maybeSingle(),
+    supabase.from("schedule_versions").select("id").eq("source_transaction_id", transaction.id).maybeSingle(),
+  ]);
+  const details = detailsResult.data;
+  if (detailsResult.error || scheduleResult.error || !details || !scheduleResult.data) return "unavailable" as const;
+  return {
+    transactionId: transaction.id, loanId: transaction.loan_id, documentNumber: transaction.document_number, transactionDate: transaction.effective_date,
+    scheduleVersionId: scheduleResult.data.id, transactionMode: details.transaction_mode, paymentNumber: details.payment_number, lastPaymentDate: details.last_payment_date,
+    nextPaymentDate: details.next_payment_date, balanceSource: details.balance_source, capitalPaymentCents: details.capital_payment_cents, currentCapitalCents: details.current_capital_cents,
+  };
+}
 async function validateReplacement(supabase: NonNullable<Awaited<ReturnType<typeof createSupabaseServerClient>>>, value: unknown, organizationId: string, loanId: string): Promise<string | null | false> {
   if (value === undefined || value === null || value === "") return null;
   if (!isUuid(value)) return false;

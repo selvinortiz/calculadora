@@ -875,6 +875,15 @@ export type Database = {
         }
         Returns: Json
       }
+      server_create_organization: {
+        Args: {
+          actor_id: string
+          target_default_recipient: string
+          target_name: string
+          target_prefixes: Json
+        }
+        Returns: Json
+      }
       server_edit_transaction: {
         Args: { actor_id: string; command: Json }
         Returns: Json
@@ -933,7 +942,11 @@ export type Database = {
         Returns: Json
       }
       update_my_profile: {
-        Args: { target_display_name: string; target_organization_name?: string }
+        Args: {
+          target_display_name: string
+          target_organization_id?: string
+          target_organization_name?: string
+        }
         Returns: Json
       }
       void_transaction: {
