@@ -1,7 +1,7 @@
 import type { NextRequest } from "next/server";
 import { NextResponse } from "next/server";
 import { getCurrentPortalSession } from "@/lib/current-portal-session";
-import { isSameOrigin } from "@/lib/mutation-response";
+import { isSameOrigin, PASSWORD_CHANGE_REQUIRED_MESSAGE } from "@/lib/mutation-response";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
@@ -12,6 +12,7 @@ export async function POST(request: NextRequest) {
   const admin = createSupabaseAdminClient();
   if (!supabase || !admin) return jsonError("El servicio no está disponible.", 503);
   if (!session) return jsonError("Inicia sesión nuevamente.", 401);
+  if (session.mustChangePassword) return jsonError(PASSWORD_CHANGE_REQUIRED_MESSAGE, 403);
   const fields = await readFields(request);
   if ("error" in fields) return jsonError(fields.error!, 400);
   const { data, error } = await admin.rpc("server_create_customer", {

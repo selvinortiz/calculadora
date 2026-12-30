@@ -2,12 +2,13 @@ import type { NextRequest } from "next/server";
 import { NextResponse } from "next/server";
 import { generateTemporaryPassphrase, requireOwnerContext } from "@/lib/account-administration";
 import { normalizeEmailAddress } from "@/lib/email-address";
-import { isSameOrigin } from "@/lib/mutation-response";
+import { isSameOrigin, PASSWORD_CHANGE_REQUIRED_MESSAGE } from "@/lib/mutation-response";
 import { clearPortalSessionCache } from "@/lib/current-portal-session";
 
 export async function PATCH(request: NextRequest, { params }: { params: Promise<{ userId: string }> }) {
   if (!isSameOrigin(request)) return jsonError("Solicitud no permitida.", 403);
   const context = await requireOwnerContext();
+  if ("error" in context && context.error === "password_change_required") return jsonError(PASSWORD_CHANGE_REQUIRED_MESSAGE, 403);
   if ("error" in context) return jsonError(context.error === "forbidden" ? "Solo el propietario puede administrar accesos." : "El servicio no está disponible.", context.error === "forbidden" ? 403 : context.error === "unauthorized" ? 401 : 503);
   const { userId } = await params;
 

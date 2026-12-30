@@ -62,7 +62,10 @@ export const getCurrentPortalSession = cache(async function getCurrentPortalSess
     role: membership.role as OrganizationRole,
     mustChangePassword: membership.profile.must_change_password,
   };
-  portalSessionCache.set(userId, {
+  // A pending password change must clear on every server instance as soon as it
+  // is completed, so that state is always read from the database.
+  if (value.mustChangePassword) portalSessionCache.delete(userId);
+  else portalSessionCache.set(userId, {
     freshUntil: now + SESSION_CACHE_FRESH_MS,
     staleUntil: now + SESSION_CACHE_STALE_MS,
     value,

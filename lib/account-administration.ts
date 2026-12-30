@@ -27,11 +27,12 @@ export async function requireOwnerContext() {
   if (error || !userId) return { error: "unauthorized" as const };
   const { data: membership } = await supabase
     .from("organization_members")
-    .select("organization_id,role,active")
+    .select("organization_id,role,active,profile:profiles!organization_members_user_id_fkey(must_change_password)")
     .eq("user_id", userId)
     .eq("active", true)
     .maybeSingle();
   if (!membership || membership.role !== "owner") return { error: "forbidden" as const };
+  if (membership.profile?.must_change_password !== false) return { error: "password_change_required" as const };
 
   return { supabase, admin, user: { id: userId }, organizationId: membership.organization_id };
 }

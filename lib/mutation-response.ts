@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import type { MutationErrorCode, MutationResult } from "./domain";
 
+export const PASSWORD_CHANGE_REQUIRED_MESSAGE = "Cambia tu contraseña temporal para continuar.";
+
 export function mutationError(code: MutationErrorCode, message: string) {
   const status = { validation: 400, unauthorized: 401, forbidden: 403, duplicate: 409, conflict: 409, unavailable: 503 }[code];
   return NextResponse.json<MutationResult<never>>({ ok: false, code, message }, { status, headers: { "Cache-Control": "no-store" } });

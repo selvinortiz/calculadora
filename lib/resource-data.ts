@@ -1,5 +1,6 @@
 import type { PortalSession } from "./current-portal-session";
 import { centsToMoney } from "./domain";
+import { fetchAllRows } from "./supabase/fetch-all-rows";
 import { createSupabaseServerClient } from "./supabase/server";
 
 export type ResourceActivity = {
@@ -53,34 +54,41 @@ export async function loadResourceDirectory(session: PortalSession): Promise<Res
   if (!supabase) throw new Error("unavailable");
 
   const [customersResult, loansResult, schedulesResult, transactionsResult] = await Promise.all([
-    supabase
+    fetchAllRows((from, to) => supabase
       .from("customers")
-      .select("id,name,phone,email,archived_at,updated_at")
+      .select("id,name,phone,email,archived_at,updated_at", { count: "exact" })
       .eq("organization_id", session.organizationId)
-      .order("name"),
-    supabase
+      .order("name")
+      .order("id")
+      .range(from, to)),
+    fetchAllRows((from, to) => supabase
       .from("loans")
-      .select("id,customer_id,account_reference,price_cents,down_payment_cents,original_principal_cents,annual_rate,term_months,first_due_date,current_schedule_version_id,updated_at")
+      .select("id,customer_id,account_reference,price_cents,down_payment_cents,original_principal_cents,annual_rate,term_months,first_due_date,current_schedule_version_id,updated_at", { count: "exact" })
       .eq("organization_id", session.organizationId)
       .eq("status", "active")
-      .order("updated_at", { ascending: false }),
-    supabase
+      .order("id")
+      .range(from, to)),
+    fetchAllRows((from, to) => supabase
       .from("schedule_versions")
-      .select("id,principal_cents,remaining_months,regular_payment_cents,final_payment_cents")
+      .select("id,principal_cents,remaining_months,regular_payment_cents,final_payment_cents", { count: "exact" })
       .eq("organization_id", session.organizationId)
-      .eq("status", "active"),
-    supabase
+      .eq("status", "active")
+      .order("id")
+      .range(from, to)),
+    fetchAllRows((from, to) => supabase
       .from("transactions")
-      .select("loan_id,type,effective_date,document_number,created_at")
+      .select("loan_id,type,effective_date,document_number,created_at", { count: "exact" })
       .eq("organization_id", session.organizationId)
       .eq("status", "posted")
-      .order("created_at", { ascending: false }),
+      .order("created_at", { ascending: false })
+      .order("id", { ascending: false })
+      .range(from, to)),
   ]);
 
   const error = customersResult.error || loansResult.error || schedulesResult.error || transactionsResult.error;
   if (error) throw new Error(error.message);
 
-  const loanRows = loansResult.data || [];
+  const loanRows = [...(loansResult.data || [])].sort((first, second) => compareNewestFirst(first.updated_at, second.updated_at));
   const activeLoanCustomerIds = new Set(loanRows.map((loan) => loan.customer_id));
   const customerRows = (customersResult.data || []).filter((customer) => !customer.archived_at || activeLoanCustomerIds.has(customer.id));
   const scheduleById = new Map((schedulesResult.data || []).map((schedule) => [schedule.id, schedule]));
@@ -163,6 +171,11 @@ export async function loadResourceDirectory(session: PortalSession): Promise<Res
   });
 
   return { customers, loans, activities };
+}
+
+export function compareNewestFirst(first: string, second: string) {
+  if (first === second) return 0;
+  return first < second ? 1 : -1;
 }
 
 export function matchesSearch(query: string, ...values: Array<string | number | null | undefined>) {

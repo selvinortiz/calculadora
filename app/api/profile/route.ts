@@ -1,7 +1,7 @@
 import type { NextRequest } from "next/server";
 import { NextResponse } from "next/server";
 import { clearPortalSessionCache, getCurrentPortalSession } from "@/lib/current-portal-session";
-import { isSameOrigin } from "@/lib/mutation-response";
+import { isSameOrigin, PASSWORD_CHANGE_REQUIRED_MESSAGE } from "@/lib/mutation-response";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 export async function PATCH(request: NextRequest) {
@@ -9,6 +9,7 @@ export async function PATCH(request: NextRequest) {
 
   const session = await getCurrentPortalSession();
   if (!session) return jsonError("Inicia sesión nuevamente.", 401);
+  if (session.mustChangePassword) return jsonError(PASSWORD_CHANGE_REQUIRED_MESSAGE, 403);
 
   const supabase = await createSupabaseServerClient();
   if (!supabase) return jsonError("El servicio no está disponible.", 503);

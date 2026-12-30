@@ -27,7 +27,7 @@ import {
   isSameOrigin,
   isUuid,
   mapDatabaseMutationError,
-  mutationError,
+  mutationError, PASSWORD_CHANGE_REQUIRED_MESSAGE,
 } from "@/lib/mutation-response";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
@@ -42,6 +42,7 @@ export async function PATCH(
   const admin = createSupabaseAdminClient();
   if (!supabase || !admin) return mutationError("unavailable", "El servicio no está disponible.");
   if (!session) return mutationError("unauthorized", "Inicia sesión nuevamente.");
+  if (session.mustChangePassword) return mutationError("forbidden", PASSWORD_CHANGE_REQUIRED_MESSAGE);
   if (session.role !== "owner") return mutationError("forbidden", "Solo el propietario puede editar registros.");
 
   const { transactionId } = await params;

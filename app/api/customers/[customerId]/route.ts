@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import { getCurrentPortalSession } from "@/lib/current-portal-session";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
-import { isSameOrigin, isUuid } from "@/lib/mutation-response";
+import { isSameOrigin, isUuid, PASSWORD_CHANGE_REQUIRED_MESSAGE } from "@/lib/mutation-response";
 
 export async function PATCH(request: NextRequest, { params }: { params: Promise<{ customerId: string }> }) {
   if (!isSameOrigin(request)) return jsonError("Solicitud no permitida.", 403);
@@ -12,6 +12,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   const admin = createSupabaseAdminClient();
   if (!supabase || !admin) return jsonError("El servicio no está disponible.", 503);
   if (!session) return jsonError("Inicia sesión nuevamente.", 401);
+  if (session.mustChangePassword) return jsonError(PASSWORD_CHANGE_REQUIRED_MESSAGE, 403);
   const { customerId } = await params;
   if (!isUuid(customerId)) return jsonError("El cliente no es válido.", 400);
   let body: unknown;

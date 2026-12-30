@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import { generateTemporaryPassphrase, requireOwnerContext } from "@/lib/account-administration";
 import type { Json } from "@/lib/database.types";
 import { normalizeEmailAddress } from "@/lib/email-address";
-import { isSameOrigin } from "@/lib/mutation-response";
+import { isSameOrigin, PASSWORD_CHANGE_REQUIRED_MESSAGE } from "@/lib/mutation-response";
 
 export async function GET() {
   const context = await requireOwnerContext();
@@ -96,7 +96,8 @@ async function audit(context: Awaited<ReturnType<typeof requireOwnerContext>> & 
   });
   return error;
 }
-function contextError(error: "unavailable" | "unauthorized" | "forbidden") {
+function contextError(error: "unavailable" | "unauthorized" | "forbidden" | "password_change_required") {
+  if (error === "password_change_required") return jsonError(PASSWORD_CHANGE_REQUIRED_MESSAGE, 403);
   if (error === "unavailable") return jsonError("El servicio no está disponible.", 503);
   if (error === "unauthorized") return jsonError("Inicia sesión nuevamente.", 401);
   return jsonError("Solo el propietario puede administrar accesos.", 403);

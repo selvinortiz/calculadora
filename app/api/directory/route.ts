@@ -3,35 +3,44 @@ import { NextResponse } from "next/server";
 import { clearPortalSessionCache, getCurrentPortalSession } from "@/lib/current-portal-session";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { fetchAllRows } from "@/lib/supabase/fetch-all-rows";
 import { centsToMoney } from "@/lib/domain";
-import { isSameOrigin } from "@/lib/mutation-response";
+import { compareNewestFirst } from "@/lib/resource-data";
+import { isSameOrigin, PASSWORD_CHANGE_REQUIRED_MESSAGE } from "@/lib/mutation-response";
+
+const SCHEDULE_BATCH_SIZE = 100;
 
 export async function GET() {
   const session = await getCurrentPortalSession();
   const supabase = await createSupabaseServerClient();
   if (!supabase) return jsonError("El servicio no está disponible.", 503);
   if (!session) return jsonError("Inicia sesión nuevamente.", 401);
+  if (session.mustChangePassword) return jsonError(PASSWORD_CHANGE_REQUIRED_MESSAGE, 403);
 
   const [organizationResult, countersResult, customersResult, loansResult, schedulesResult] = await Promise.all([
     supabase.from("organizations").select("id,name,default_recipient").eq("id", session.organizationId).single(),
     supabase.from("document_counters").select("kind,prefix,next_value").eq("organization_id", session.organizationId),
-    supabase.from("customers").select("id,name,phone,email,archived_at,updated_at").eq("organization_id", session.organizationId).order("name"),
-    supabase.from("loans").select("id,customer_id,account_reference,price_cents,down_payment_cents,original_principal_cents,annual_rate,term_months,first_due_date,version,current_schedule_version_id,updated_at").eq("organization_id", session.organizationId).eq("status", "active").order("updated_at", { ascending: false }),
-    supabase.from("schedule_versions").select("id,principal_cents,remaining_months,regular_payment_cents,final_payment_cents,first_payment_number,first_due_date").eq("organization_id", session.organizationId).eq("status", "active"),
+    fetchAllRows((from, to) => supabase.from("customers").select("id,name,phone,email,archived_at,updated_at", { count: "exact" }).eq("organization_id", session.organizationId).order("name").order("id").range(from, to)),
+    fetchAllRows((from, to) => supabase.from("loans").select("id,customer_id,account_reference,price_cents,down_payment_cents,original_principal_cents,annual_rate,term_months,first_due_date,version,current_schedule_version_id,updated_at", { count: "exact" }).eq("organization_id", session.organizationId).eq("status", "active").order("id").range(from, to)),
+    fetchAllRows((from, to) => supabase.from("schedule_versions").select("id,principal_cents,remaining_months,regular_payment_cents,final_payment_cents,first_payment_number,first_due_date", { count: "exact" }).eq("organization_id", session.organizationId).eq("status", "active").order("id").range(from, to)),
   ]);
   const error = organizationResult.error || countersResult.error || customersResult.error || loansResult.error || schedulesResult.error;
   if (error || !organizationResult.data) return jsonError("No fue posible cargar el directorio.", 503);
 
-  const scheduleIds = (schedulesResult.data || []).map((schedule) => schedule.id);
+  // Rows are paged by a stable key and sorted here, so an update between pages cannot hide a loan.
+  const loanRows = [...(loansResult.data || [])].sort((first, second) => compareNewestFirst(first.updated_at, second.updated_at));
+  const scheduleIds = loanRows.flatMap((loan) => loan.current_schedule_version_id ? [loan.current_schedule_version_id] : []);
   type InstallmentRow = { schedule_version_id: string; payment_number: number; due_date: string; payment_cents: number; remaining_principal_cents: number };
   let installmentRows: InstallmentRow[] = [];
-  if (scheduleIds.length > 0) {
-    const installmentsResult = await supabase.from("installments").select("schedule_version_id,payment_number,due_date,payment_cents,remaining_principal_cents").in("schedule_version_id", scheduleIds).order("payment_number");
+  // Batches keep the id filter within URL length limits.
+  for (let index = 0; index < scheduleIds.length; index += SCHEDULE_BATCH_SIZE) {
+    const batch = scheduleIds.slice(index, index + SCHEDULE_BATCH_SIZE);
+    const installmentsResult = await fetchAllRows((from, to) => supabase.from("installments").select("schedule_version_id,payment_number,due_date,payment_cents,remaining_principal_cents", { count: "exact" }).in("schedule_version_id", batch).order("schedule_version_id").order("payment_number").range(from, to));
     if (installmentsResult.error) return jsonError("No fue posible cargar los planes de pago.", 503);
-    installmentRows = installmentsResult.data || [];
+    installmentRows = installmentRows.concat(installmentsResult.data);
   }
 
-  const activeLoanCustomerIds = new Set((loansResult.data || []).map((loan) => loan.customer_id));
+  const activeLoanCustomerIds = new Set(loanRows.map((loan) => loan.customer_id));
   const customers = (customersResult.data || []).filter((customer) => !customer.archived_at || activeLoanCustomerIds.has(customer.id)).map((customer) => ({
     id: customer.id, name: customer.name, phone: customer.phone, email: customer.email, updatedAt: customer.updated_at,
   }));
@@ -59,7 +68,7 @@ export async function GET() {
     },
     role: session.role,
     customers,
-    loans: (loansResult.data || []).map((loan) => {
+    loans: loanRows.map((loan) => {
       const schedule = schedules.get(loan.current_schedule_version_id || "");
       const customerName = customerNames.get(loan.customer_id) || "Cliente archivado";
       return {
@@ -101,6 +110,7 @@ export async function PATCH(request: NextRequest) {
   const admin = createSupabaseAdminClient();
   if (!supabase || !admin) return jsonError("El servicio no está disponible.", 503);
   if (!session) return jsonError("Inicia sesión nuevamente.", 401);
+  if (session.mustChangePassword) return jsonError(PASSWORD_CHANGE_REQUIRED_MESSAGE, 403);
   if (session.role !== "owner") return jsonError("Solo el propietario puede cambiar la configuración.", 403);
 
   let body: unknown;
