@@ -30,10 +30,10 @@ const body = {
   paymentMethod: "Efectivo", paymentReference: "", receivedBy: "Ana", notes: "",
 };
 
-function post(overrides: Record<string, unknown> = {}) {
+function post(overrides: Record<string, unknown> = {}, organizationId = "org") {
   return POST(new Request("http://localhost:3000/api/transactions/capital-payments", {
     method: "POST",
-    headers: { origin: "http://localhost:3000", host: "localhost:3000", "sec-fetch-site": "same-origin" },
+    headers: { origin: "http://localhost:3000", host: "localhost:3000", "sec-fetch-site": "same-origin", "x-organization-id": organizationId },
     body: JSON.stringify({ ...body, ...overrides }),
   }) as NextRequest);
 }
@@ -67,6 +67,13 @@ describe("POST /api/transactions/capital-payments", () => {
     delete state.tables.transactions;
     const response = await post();
     expect(response.status).toBe(409);
+    expect(state.rpc).not.toHaveBeenCalled();
+  });
+
+  it("rejects a payment from a tab showing another organization", async () => {
+    const response = await post({ expectedLoanVersion: 2 }, "other-org");
+    expect(response.status).toBe(409);
+    expect((await response.json()).message).toContain("organización");
     expect(state.rpc).not.toHaveBeenCalled();
   });
 

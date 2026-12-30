@@ -123,6 +123,7 @@ function actionLabel(action: string) {
     "customer.created": "Cliente creado",
     "customer.updated": "Cliente actualizado",
     "customer.archived": "Cliente archivado",
+    "organization.created": "Organización creada",
     "settings.updated": "Configuración actualizada",
     "profile.updated": "Perfil actualizado",
     "access.operator_created": "Acceso creado",
@@ -137,7 +138,7 @@ function actionLabel(action: string) {
 function category(action: string) {
   if (action.startsWith("customer.")) return "customer";
   if (action.startsWith("access.") || action.startsWith("profile.")) return "access";
-  if (action.startsWith("settings.")) return "settings";
+  if (action.startsWith("settings.") || action.startsWith("organization.")) return "settings";
   return "financing";
 }
 
@@ -155,6 +156,7 @@ function detailSummary(action: string, details: Record<string, unknown>) {
   if (action === "customer.created") return text(details.name) ? `Se agregó a ${text(details.name)}.` : "Se agregó un cliente.";
   if (action === "customer.updated") return "Se actualizaron los datos de contacto del cliente.";
   if (action === "customer.archived") return "El cliente se retiró del directorio activo.";
+  if (action === "organization.created") return text(details.name) ? `Se creó ${text(details.name)}.` : "Se creó la organización.";
   if (action === "settings.updated") return "Se actualizaron los datos de la organización o la numeración de documentos.";
   if (action === "profile.updated") return "Se actualizaron los datos del perfil.";
   if (action === "access.operator_created") return text(details.email) ? `Se habilitó el acceso para ${text(details.email)}.` : "Se habilitó un nuevo acceso.";

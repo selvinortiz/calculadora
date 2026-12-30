@@ -95,3 +95,31 @@ test("keeps access management searchable and keyboard accessible", async ({ page
   await page.getByRole("button", { name: "Limpiar búsqueda" }).click();
   await expect(page.getByRole("region", { name: "Lista de accesos" })).toBeVisible();
 });
+
+test("creates an organization, keeps its data separate, and blocks stale tabs", async ({ page, context }, testInfo) => {
+  const name = `Prestamista ${testInfo.project.name} ${Date.now()}`;
+  const staleTab = await context.newPage();
+  await staleTab.goto("/clientes/nuevo");
+  await staleTab.getByLabel("Nombre completo").fill("Cliente equivocado");
+
+  await page.goto("/");
+  await page.getByRole("button", { name: /^Organización:/ }).click();
+  await page.getByRole("link", { name: "Nueva organización" }).click();
+  await page.getByLabel("Nombre", { exact: true }).fill(name);
+  await page.getByRole("button", { name: "Crear organización" }).click();
+  await expect(page.getByRole("button", { name: `Organización: ${name}. Cambiar` })).toBeVisible();
+  await page.goto("/financiamientos");
+  await expect(page.getByText("LOCAL-E2E")).toHaveCount(0);
+
+  await expect(staleTab.getByText("Cambiaste de organización en otra pestaña.").first()).toBeVisible();
+  await staleTab.getByRole("button", { name: "Crear cliente" }).click();
+  await expect(staleTab.getByText("Recarga la página antes de continuar.")).toBeVisible();
+  await page.goto("/clientes");
+  await expect(page.getByText("Cliente equivocado")).toHaveCount(0);
+
+  await page.getByRole("button", { name: /^Organización:/ }).click();
+  await page.getByRole("button", { name: "Créditos Local" }).click();
+  await expect(page.getByRole("button", { name: "Organización: Créditos Local. Cambiar" })).toBeVisible();
+  await page.goto("/financiamientos");
+  await expect(page.getByText("LOCAL-E2E").first()).toBeVisible();
+});

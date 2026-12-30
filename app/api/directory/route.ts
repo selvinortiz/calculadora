@@ -1,5 +1,6 @@
 import type { NextRequest } from "next/server";
 import { NextResponse } from "next/server";
+import { isForAnotherOrganization, ORGANIZATION_CHANGED_MESSAGE } from "@/lib/active-organization";
 import { clearPortalSessionCache, getCurrentPortalSession } from "@/lib/current-portal-session";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
@@ -10,12 +11,13 @@ import { isSameOrigin, PASSWORD_CHANGE_REQUIRED_MESSAGE } from "@/lib/mutation-r
 
 const SCHEDULE_BATCH_SIZE = 100;
 
-export async function GET() {
+export async function GET(request: NextRequest) {
   const session = await getCurrentPortalSession();
   const supabase = await createSupabaseServerClient();
   if (!supabase) return jsonError("El servicio no está disponible.", 503);
   if (!session) return jsonError("Inicia sesión nuevamente.", 401);
   if (session.mustChangePassword) return jsonError(PASSWORD_CHANGE_REQUIRED_MESSAGE, 403);
+  if (isForAnotherOrganization(request, session)) return jsonError(ORGANIZATION_CHANGED_MESSAGE, 409);
 
   const [organizationResult, countersResult, customersResult, loansResult, schedulesResult] = await Promise.all([
     supabase.from("organizations").select("id,name,default_recipient").eq("id", session.organizationId).single(),
@@ -111,6 +113,7 @@ export async function PATCH(request: NextRequest) {
   if (!supabase || !admin) return jsonError("El servicio no está disponible.", 503);
   if (!session) return jsonError("Inicia sesión nuevamente.", 401);
   if (session.mustChangePassword) return jsonError(PASSWORD_CHANGE_REQUIRED_MESSAGE, 403);
+  if (isForAnotherOrganization(request, session)) return jsonError(ORGANIZATION_CHANGED_MESSAGE, 409);
   if (session.role !== "owner") return jsonError("Solo el propietario puede cambiar la configuración.", 403);
 
   let body: unknown;

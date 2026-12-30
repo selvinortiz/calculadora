@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import type { OrganizationRole } from "@/lib/domain";
+import { organizationRequestHeaders } from "@/lib/active-organization";
 import styles from "./page.module.css";
 
 export function ProfileForm({
@@ -30,7 +31,7 @@ export function ProfileForm({
     try {
       const response = await fetch("/api/profile", {
         method: "PATCH",
-        headers: { "Content-Type": "application/json" },
+        headers: organizationRequestHeaders(),
         body: JSON.stringify({
           displayName: name,
           ...(role === "owner" ? { organizationName } : {}),

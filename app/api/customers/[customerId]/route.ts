@@ -1,5 +1,6 @@
 import type { NextRequest } from "next/server";
 import { NextResponse } from "next/server";
+import { isForAnotherOrganization, ORGANIZATION_CHANGED_MESSAGE } from "@/lib/active-organization";
 import { getCurrentPortalSession } from "@/lib/current-portal-session";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
@@ -13,6 +14,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   if (!supabase || !admin) return jsonError("El servicio no está disponible.", 503);
   if (!session) return jsonError("Inicia sesión nuevamente.", 401);
   if (session.mustChangePassword) return jsonError(PASSWORD_CHANGE_REQUIRED_MESSAGE, 403);
+  if (isForAnotherOrganization(request, session)) return jsonError(ORGANIZATION_CHANGED_MESSAGE, 409);
   const { customerId } = await params;
   if (!isUuid(customerId)) return jsonError("El cliente no es válido.", 400);
   let body: unknown;

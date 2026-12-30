@@ -2,6 +2,7 @@ import type { NextRequest } from "next/server";
 import { NextResponse } from "next/server";
 import { calculatePaymentSchedule, calculateSimpleInterestQuote, validateLoanInputs } from "@/lib/finance";
 import { CALCULATION_VERSION, DOCUMENT_SNAPSHOT_VERSION, moneyToCents, normalizeAnnualRate, persistSchedule, type MutationResult, type PostLoanCommand, type PostedTransaction } from "@/lib/domain";
+import { isForAnotherOrganization, ORGANIZATION_CHANGED_MESSAGE } from "@/lib/active-organization";
 import { getCurrentPortalSession } from "@/lib/current-portal-session";
 import { isIsoDate, isRecord, isSameOrigin, isUuid, mapDatabaseMutationError, mutationError, PASSWORD_CHANGE_REQUIRED_MESSAGE } from "@/lib/mutation-response";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
@@ -15,6 +16,7 @@ export async function POST(request: NextRequest) {
   if (!supabase || !admin) return mutationError("unavailable", "El servicio no está disponible.");
   if (!session) return mutationError("unauthorized", "Inicia sesión nuevamente.");
   if (session.mustChangePassword) return mutationError("forbidden", PASSWORD_CHANGE_REQUIRED_MESSAGE);
+  if (isForAnotherOrganization(request, session)) return mutationError("conflict", ORGANIZATION_CHANGED_MESSAGE);
   let body: unknown;
   try { body = await request.json(); } catch { return mutationError("validation", "Datos inválidos."); }
   if (!isRecord(body) || !isUuid(body.idempotencyKey) || !isUuid(body.customerId)) return mutationError("validation", "Faltan los identificadores del registro.");

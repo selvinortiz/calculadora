@@ -30,6 +30,7 @@ import { notifyDurableDirectoryChanged, useDurableDirectory } from "@/lib/use-du
 import type { DirectoryLoan, MutationResult, PostedTransaction } from "@/lib/domain";
 import { PAYMENT_METHODS } from "@/lib/payment-methods";
 import { printElement } from "../lib/print-preview";
+import { organizationRequestHeaders } from "@/lib/active-organization";
 import styles from "./capital-payment-workflow.module.css";
 
 type Step = 1 | 2 | 3 | 4;
@@ -416,7 +417,7 @@ export function CapitalPaymentWorkflow({
     setPosting(true); setPostMessage("");
     try {
       const response = await fetch("/api/transactions/capital-payments", {
-        method: "POST", headers: { "Content-Type": "application/json" },
+        method: "POST", headers: organizationRequestHeaders(),
         body: JSON.stringify({ idempotencyKey: idempotencyKey.current, loanId: selectedLoan.id, expectedLoanVersion: selectedLoan.version, transactionMode, paymentNumber: parsedPaymentNumber, capitalPayment: parsedCapitalPayment, lastPaymentDate: lastPaymentDate || null, transactionDate, nextPaymentDate, balanceSource, statementCapital: balanceSource === "statement" ? parsedStatementCapital : null, paymentMethod: recordDetails.paymentMethod, paymentReference: recordDetails.paymentReference, receivedBy, notes: recordDetails.notes, replacesTransactionId: new URLSearchParams(window.location.search).get("reemplaza") || undefined }),
       });
       const responseBody = await response.json() as MutationResult<PostedTransaction>;

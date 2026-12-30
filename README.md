@@ -16,6 +16,7 @@ La aplicación registra tres operaciones: originación de un financiamiento, abo
 - `/financiamientos`: listado, búsqueda y detalle de financiamientos registrados.
 - `/configuracion`: organización y numeración de documentos.
 - `/financiamientos/[id]`: condiciones originales, plan vigente, cronología y reimpresión de snapshots.
+- `/configuracion/organizaciones/nueva`: creación de otra organización, solo para propietarios.
 - `/configuracion/accesos`: administración de operadores, solo para propietarios.
 - `/configuracion/auditoria`: consulta y exportación CSV de eventos, solo para propietarios.
 
@@ -44,6 +45,14 @@ npm run dev
 ```
 
 El bootstrap es intencionalmente de una sola ejecución para proyectos sin seed, especialmente producción: crea la organización, el propietario y las series `FIN`, `REC` y `AJU`. Después, el propietario crea operadores desde `/configuracion/accesos`.
+
+### Varias organizaciones
+
+Cada organización es un prestamista: tiene sus propios clientes, financiamientos, numeración, operadores y auditoría. Un propietario puede crear otras organizaciones y cambiar entre ellas desde la barra lateral; un operador pertenece siempre a una sola.
+
+La organización activa se guarda en una cookie y se valida contra las membresías en cada solicitud. Toda escritura envía `X-Organization-Id` con la organización que muestra la página, y el servidor la rechaza si ya no es la activa. Usa `organizationRequestHeaders()` en cualquier `fetch` nuevo.
+
+Despliega la migración y esta versión antes de crear la segunda organización: las versiones anteriores no permiten ingresar a quien pertenece a dos.
 
 ### Base de datos
 

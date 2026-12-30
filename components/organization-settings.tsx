@@ -1,12 +1,15 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 import { notifyDurableDirectoryChanged, useDurableDirectory } from "@/lib/use-durable-directory";
+import { organizationRequestHeaders } from "@/lib/active-organization";
 import styles from "./organization-settings.module.css";
 
 type Settings = { name: string; defaultRecipient: string; financingPrefix: string; receiptPrefix: string; adjustmentPrefix: string };
 
 export function OrganizationSettings({ company, recipient }: { company: string; recipient: string }) {
+  const router = useRouter();
   const { data, error, reload } = useDurableDirectory();
   const [settings, setSettings] = useState<Settings>({ name: company, defaultRecipient: recipient, financingPrefix: "FIN", receiptPrefix: "REC", adjustmentPrefix: "AJU" });
   const [saving, setSaving] = useState(false);
@@ -31,12 +34,12 @@ export function OrganizationSettings({ company, recipient }: { company: string; 
     try {
       const response = await fetch("/api/directory", {
         method: "PATCH",
-        headers: { "Content-Type": "application/json" },
+        headers: organizationRequestHeaders(),
         body: JSON.stringify({ name: settings.name, defaultRecipient: settings.defaultRecipient, prefixes: { financing: prefixes[0], receipt: prefixes[1], adjustment: prefixes[2] } }),
       });
       const result = await response.json() as { message?: string };
       setNotice(response.ok ? "Configuración guardada." : result.message || "No fue posible guardar los cambios.");
-      if (response.ok) { notifyDurableDirectoryChanged(); await reload(); }
+      if (response.ok) { notifyDurableDirectoryChanged(); await reload(); router.refresh(); }
     } catch {
       setNotice("No fue posible guardar los cambios. Revisa tu conexión.");
     } finally {

@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import { isSameOrigin } from "@/lib/mutation-response";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
-import { clearPortalSessionCache } from "@/lib/current-portal-session";
+import { clearPortalSessionCache, getCurrentPortalSession } from "@/lib/current-portal-session";
 
 export async function POST(request: NextRequest) {
   if (!isSameOrigin(request)) return jsonError("Solicitud no permitida.", 403);
@@ -22,6 +22,8 @@ export async function POST(request: NextRequest) {
     return jsonError("Usa al menos 12 caracteres, con letras y números.", 400);
   }
 
+  // Read before the change so a lookup failure cannot leave it half finished.
+  const organizationId = (await getCurrentPortalSession())?.organizationId;
   const { error: passwordError } = await supabase.auth.updateUser({ password });
   if (passwordError) return jsonError("No fue posible cambiar la contraseña.", 400);
 
@@ -31,16 +33,10 @@ export async function POST(request: NextRequest) {
     .eq("id", userId);
   if (profileError) return jsonError("La contraseña cambió, pero no pudimos completar el acceso.", 503);
 
-  const { data: membership } = await supabase
-    .from("organization_members")
-    .select("organization_id")
-    .eq("user_id", userId)
-    .eq("active", true)
-    .maybeSingle();
-  if (membership) {
+  if (organizationId) {
     const { error: auditError } = await admin.rpc("server_record_audit_event", {
       actor_id: userId,
-      target_organization_id: membership.organization_id,
+      target_organization_id: organizationId,
       target_action: "access.password_changed",
       target_entity_type: "profile",
       target_entity_id: userId,

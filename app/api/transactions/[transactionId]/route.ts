@@ -20,6 +20,7 @@ import {
   type EditTransactionCommand,
   type MutationResult,
 } from "@/lib/domain";
+import { isForAnotherOrganization, ORGANIZATION_CHANGED_MESSAGE } from "@/lib/active-organization";
 import { getCurrentPortalSession } from "@/lib/current-portal-session";
 import {
   isIsoDate,
@@ -43,6 +44,7 @@ export async function PATCH(
   if (!supabase || !admin) return mutationError("unavailable", "El servicio no está disponible.");
   if (!session) return mutationError("unauthorized", "Inicia sesión nuevamente.");
   if (session.mustChangePassword) return mutationError("forbidden", PASSWORD_CHANGE_REQUIRED_MESSAGE);
+  if (isForAnotherOrganization(request, session)) return mutationError("conflict", ORGANIZATION_CHANGED_MESSAGE);
   if (session.role !== "owner") return mutationError("forbidden", "Solo el propietario puede editar registros.");
 
   const { transactionId } = await params;

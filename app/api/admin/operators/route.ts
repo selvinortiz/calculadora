@@ -1,12 +1,12 @@
 import type { NextRequest } from "next/server";
 import { NextResponse } from "next/server";
-import { generateTemporaryPassphrase, requireOwnerContext } from "@/lib/account-administration";
+import { generateTemporaryPassphrase, ownerContextError, requireOwnerContext } from "@/lib/account-administration";
 import type { Json } from "@/lib/database.types";
 import { normalizeEmailAddress } from "@/lib/email-address";
-import { isSameOrigin, PASSWORD_CHANGE_REQUIRED_MESSAGE } from "@/lib/mutation-response";
+import { isSameOrigin } from "@/lib/mutation-response";
 
-export async function GET() {
-  const context = await requireOwnerContext();
+export async function GET(request: NextRequest) {
+  const context = await requireOwnerContext(request);
   if ("error" in context) return contextError(context.error!);
 
   const { data: memberships, error } = await context.admin
@@ -39,7 +39,7 @@ export async function GET() {
 
 export async function POST(request: NextRequest) {
   if (!isSameOrigin(request)) return jsonError("Solicitud no permitida.", 403);
-  const context = await requireOwnerContext();
+  const context = await requireOwnerContext(request);
   if ("error" in context) return contextError(context.error!);
 
   let body: unknown;
@@ -96,11 +96,6 @@ async function audit(context: Awaited<ReturnType<typeof requireOwnerContext>> & 
   });
   return error;
 }
-function contextError(error: "unavailable" | "unauthorized" | "forbidden" | "password_change_required") {
-  if (error === "password_change_required") return jsonError(PASSWORD_CHANGE_REQUIRED_MESSAGE, 403);
-  if (error === "unavailable") return jsonError("El servicio no está disponible.", 503);
-  if (error === "unauthorized") return jsonError("Inicia sesión nuevamente.", 401);
-  return jsonError("Solo el propietario puede administrar accesos.", 403);
-}
+function contextError(error: Parameters<typeof ownerContextError>[0]) { const { message, status } = ownerContextError(error); return jsonError(message, status); }
 function jsonError(message: string, status: number) { return NextResponse.json({ ok: false, message }, { status, headers: { "Cache-Control": "no-store" } }); }
 function isRecord(value: unknown): value is Record<string, unknown> { return typeof value === "object" && value !== null; }

@@ -10,6 +10,7 @@ import { printElement } from "../lib/print-preview";
 import { SavedCustomerPicker } from "./saved-profile-picker";
 import { notifyDurableDirectoryChanged, useDurableDirectory } from "@/lib/use-durable-directory";
 import type { MutationResult, PostedTransaction } from "@/lib/domain";
+import { organizationRequestHeaders } from "@/lib/active-organization";
 import styles from "./loan-payment-plan.module.css";
 
 type LoanPaymentPlanProps = {
@@ -129,7 +130,7 @@ export function LoanPaymentPlan({
     try {
       const response = await fetch("/api/transactions/loans", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: organizationRequestHeaders(),
         body: JSON.stringify({ idempotencyKey: idempotencyKey.current, customerId: selectedCustomerId, accountReference: details.accountReference, price, downPayment, annualRate, termMonths: quote.months, firstDueDate: details.firstDueDate, issueDate: details.issueDate, replacesTransactionId: new URLSearchParams(window.location.search).get("reemplaza") || undefined }),
       });
       const result = await response.json() as MutationResult<PostedTransaction>;
