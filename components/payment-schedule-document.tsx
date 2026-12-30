@@ -93,7 +93,8 @@ export function PaymentScheduleDocument({
                 <p className={styles.notice}>
                   {isUpdated
                     ? `Este plan reemplaza únicamente las cuotas futuras a partir de la cuota ${firstRow?.paymentNumber ?? "—"}. Los pagos anteriores permanecen sin cambios.`
-                    : "Las fechas indicadas son las fechas de vencimiento de cada cuota. Este documento no acredita pagos recibidos."}
+                    : "Las fechas indicadas son las fechas de vencimiento de cada cuota."}
+                  {" "}La columna “Pagado” es para control interno y no sustituye un recibo de pago.
                 </p>
 
                 <section className={styles.identityGrid} aria-label="Datos del préstamo">
